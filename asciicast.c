@@ -218,6 +218,15 @@ static double getVideoFrameRate(const char *file)
  */
 static char cacheDir[MAX_PATH];
 
+/* A failed or interrupted conversion must not be played or marked as done. */
+static void runOrExit(const char *cmd)
+{
+    if (system(cmd) != 0) {
+        fprintf(stderr, "asciicast: conversion failed or was interrupted\n");
+        exit(1);
+    }
+}
+
 static void setCacheDir(const char *file, int c, int r)
 {
     char real[MAX_PATH], key[MAX_PATH + 128];
@@ -288,7 +297,7 @@ void generateFrames(const char *file)
     /* drop any half-finished conversion from an interrupted run */
     sprintf(cmd, "rm -rf \"%s\" && mkdir -p \"%s/frames\" && ffmpeg -i %s -vf scale=%d:%d -start_number 0 \"%s/frames/%%04d.jpg\"",
             cacheDir, cacheDir, file, c, r, cacheDir);
-    system(cmd);
+    runOrExit(cmd);
 }
 
 void generateGrayFrames(void)
@@ -310,7 +319,7 @@ void generateGrayFrames(void)
                  "find \"%s/frames\" -maxdepth 1 -name '*.jpg' -delete && "
                  "touch \"%s/.done\"",
             cacheDir, cacheDir, cacheDir, cacheDir, cacheDir);
-    system(cmd);
+    runOrExit(cmd);
 }
 
 void readGenerateASCII(const char *file, int withAudio)
@@ -329,6 +338,8 @@ void readGenerateASCII(const char *file, int withAudio)
 
     setvbuf(stdout, NULL, _IOFBF, 1 << 16);
     signal(SIGINT, onSigint);
+    signal(SIGTERM, onSigint);
+    signal(SIGHUP, onSigint);
     if (withAudio)
         startAudio(file);
     t0 = nowSec() + delayMs / 1000.0;
