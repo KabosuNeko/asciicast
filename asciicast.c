@@ -16,6 +16,9 @@
 
 #define MAX_PATH 4096
 
+/* Shell commands read the file name from this variable, so the shell never parses it. */
+#define FILE_VAR "ASCIICAST_FILE"
+
 static const char ascii[16] = {
     ' ', ' ', ' ', ' ',
     '-', '*', '~', '+',
@@ -196,11 +199,11 @@ static void getTerminalSize(int *c, int *r)
 static double getVideoFrameRate(const char *file)
 {
     FILE *fp;
-    char cmd[MAX_PATH], buf[64];
+    char buf[64];
     int num, den;
 
-    sprintf(cmd, "ffprobe -v error -select_streams v:0 -show_entries stream=r_frame_rate -of default=noprint_wrappers=1:nokey=1 %s", file);
-    fp = popen(cmd, "r");
+    setenv(FILE_VAR, file, 1);
+    fp = popen("ffprobe -v error -select_streams v:0 -show_entries stream=r_frame_rate -of default=noprint_wrappers=1:nokey=1 -i \"$" FILE_VAR "\"", "r");
     fgets(buf, sizeof buf, fp);
     pclose(fp);
 
@@ -294,9 +297,10 @@ void generateFrames(const char *file)
     if (isCached())
         return;
 
+    setenv(FILE_VAR, file, 1);
     /* drop any half-finished conversion from an interrupted run */
-    sprintf(cmd, "rm -rf \"%s\" && mkdir -p \"%s/frames\" && ffmpeg -i %s -vf scale=%d:%d -start_number 0 \"%s/frames/%%04d.jpg\"",
-            cacheDir, cacheDir, file, c, r, cacheDir);
+    sprintf(cmd, "rm -rf \"%s\" && mkdir -p \"%s/frames\" && ffmpeg -i \"$" FILE_VAR "\" -vf scale=%d:%d -start_number 0 \"%s/frames/%%04d.jpg\"",
+            cacheDir, cacheDir, c, r, cacheDir);
     runOrExit(cmd);
 }
 
